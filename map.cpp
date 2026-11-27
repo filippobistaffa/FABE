@@ -28,7 +28,7 @@
 #include <random>
 #include <map>
 
-inline table random_table(unsigned seed, size_t max_vars, size_t max_domain, size_t max_value) {
+inline table random_table(unsigned seed, size_t max_vars, size_t max_domain, size_t max_value, unsigned missing = 0) {
 
     std::mt19937_64 rng(seed);
     auto uniform = [&](size_t lo, size_t hi) {
@@ -44,7 +44,10 @@ inline table random_table(unsigned seed, size_t max_vars, size_t max_domain, siz
 
     std::vector<size_t> a(n, 0);
     while (true) {
-        t.rows.emplace_back(a, static_cast<value>(uniform(0, max_value)));
+        const value val = static_cast<value>(uniform(0, max_value));
+        if (missing == 0 || uniform(0, 99) >= missing) {
+            t.rows.emplace_back(a, val);
+        }
         size_t i = n;
         while (i > 0 && ++a[i - 1] == t.domains[i - 1]) a[--i] = 0;
         if (i == 0) break;
@@ -89,6 +92,22 @@ table reduce_last(const table& t, Op op = {}) {
     return out;
 }
 
+static inline bool same_rows(std::vector<std::pair<std::vector<size_t>, value>> const &x,
+                             std::vector<std::pair<std::vector<size_t>, value>> const &y, value tolerance) {
+
+    if (x.size() != y.size()) {
+        return false;
+    }
+
+    for (size_t i = 0; i < x.size(); ++i) {
+        if (x[i].first != y[i].first || std::fabs(x[i].second - y[i].second) > tolerance) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 // print tables during execution
 //#define PRINT_TABLES
 
@@ -96,7 +115,7 @@ table reduce_last(const table& t, Op op = {}) {
 //#define CHECK_CORRECT
 
 // enable profiling
-#define CPU_PROFILER
+//#define CPU_PROFILER
 
 #ifdef CPU_PROFILER
 #define CPU_PROFILER_OUTPUT "trace.prof"
@@ -105,16 +124,19 @@ table reduce_last(const table& t, Op op = {}) {
 
 int main(int argc, char** argv) {
 
-    if (argc != 3) {
+    if (argc != 3 && argc != 4) {
+        fmt::print("Usage: {} SEED N [MISSING_PERCENTAGE]\n", argv[0]);
         return EXIT_FAILURE;
     }
 
     const value tolerance = 0;
     const unsigned seed = static_cast<unsigned>(std::stoul(argv[1]));
     const unsigned n = static_cast<unsigned>(std::stoul(argv[2]));
+    const bool log_domain = (argc == 4);
+    const unsigned missing = log_domain ? static_cast<unsigned>(std::stoul(argv[3])) : 0;
     fa_minimization_algorithm = FA_MIN_BUBENZER;
 
-    auto table = random_table(seed, n, n, 10);
+    auto table = random_table(seed, n, n, 10, missing);
     //auto table = example_table();
 
     #ifdef PRINT_TABLES
@@ -134,7 +156,8 @@ int main(int argc, char** argv) {
     }
 
     #ifdef CHECK_CORRECT
-    auto reduced_table = reduce_last(table);
+    auto reduced_table = log_domain ? reduce_last(table, [](value a, value b) { return -std::log(std::exp(-a) + std::exp(-b)); })
+                                    : reduce_last(table);
     sort(reduced_table.rows.begin(), reduced_table.rows.end());
     #ifdef PRINT_TABLES
     print_table(reduced_table);
@@ -148,7 +171,7 @@ int main(int argc, char** argv) {
     #ifdef CPU_PROFILER
     ProfilerStart(CPU_PROFILER_OUTPUT);
     #endif
-    auto reduced_automata = map_reduce_last_var(a, false, pos, domains);
+    auto reduced_automata = map_reduce_last_var(a, false, pos, domains, log_domain);
     #ifdef CPU_PROFILER
     ProfilerStop();
     #endif
@@ -157,11 +180,12 @@ int main(int argc, char** argv) {
     #ifdef CHECK_CORRECT
     auto reduced_automata_table = compute_table(reduced_automata);
     sort(reduced_automata_table.rows.begin(), reduced_automata_table.rows.end());
+    std::erase_if(reduced_automata_table.rows, [](auto const &r) { return r.second == std::numeric_limits<value>::max(); });
     #ifdef PRINT_TABLES
     print_table(reduced_automata_table);
     fmt::print("\n");
     #endif
-    if (reduced_table.rows == reduced_automata_table.rows) {
+    if (same_rows(reduced_table.rows, reduced_automata_table.rows, log_domain ? 1e-9 : 0)) {
         fmt::print(fg(fmt::color::green) | fmt::emphasis::bold, "SUCCESS\n");
     } else {
         fmt::print(fg(fmt::color::red) | fmt::emphasis::bold, "FAILED\n");

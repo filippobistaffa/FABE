@@ -11,6 +11,7 @@ value bucket_elimination(std::vector<std::vector<automata>> &buckets, bool quant
                          std::vector<size_t> const &order, std::vector<size_t> const &pos,
                          std::vector<size_t> const &domains, size_t ibound = 0);
 
-automata map_reduce_last_var(automata &a, bool quant, std::vector<size_t> const &pos, std::vector<size_t> const &domains);
+automata map_reduce_last_var(automata &a, bool quant, std::vector<size_t> const &pos,
+                             std::vector<size_t> const &domains, bool log_domain = false);
 
 #endif

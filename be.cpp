@@ -51,8 +51,17 @@ value quantise(value val) {
     }
 }
 
+static inline value log_sum_exp(value a, value b) {
+
+    if (a > b) {
+        std::swap(a, b);
+    }
+
+    return a - std::log1p(std::exp(a - b));
+}
+
 static inline automata join(automata &a1, automata &a2, bool quant, std::vector<size_t> const &pos,
-                            std::vector<size_t> const &domains) {
+                            std::vector<size_t> const &domains, bool full_outer = false) {
 
     #ifdef PRINT_TABLES
     fmt::print("\nJoining:\n\n");
@@ -114,9 +123,22 @@ static inline automata join(automata &a1, automata &a2, bool quant, std::vector<
 
     std::vector<value> keys;
 
+    auto add_row = [&](value v, struct fa *fa) {
+        auto it = join.rows.find(v);
+        if (it == join.rows.end()) {
+            join.rows.insert({ v, fa });
+            keys.push_back(v);
+        } else {
+            fa_union_in_place(it->second, &fa);
+        }
+    };
+
     for (auto &[ v1, fa1 ] : a1.rows) {
         for (auto &[ v2, fa2 ] : a2.rows) {
-            const value v1v2 = (quant) ? quantise(v1 + v2) : v1 + v2;
+            value v1v2 = full_outer ? log_sum_exp(v1, v2) : v1 + v2;
+            if (quant) {
+                v1v2 = quantise(v1v2);
+            }
             if (std::isinf(v1v2)) {
                 continue;
             }
@@ -124,15 +146,42 @@ static inline automata join(automata &a1, automata &a2, bool quant, std::vector<
             if (fa_is_basic(in, FA_EMPTY)) { // these two rows do not have any common variable
                 fa_free(in);         // assignment of shared variables
             } else {
-                auto it = join.rows.find(v1v2);
-                if (it == join.rows.end()) {
-                    join.rows.insert({ v1v2, in });
-                    keys.push_back(v1v2);
-                } else {
-                    fa_union_in_place(it->second, &in);
-                }
+                add_row(v1v2, in);
             }
         }
+    }
+
+    if (full_outer) {
+        auto all_assignments = [](automata const &a) {
+            struct fa *u = fa_make_basic(FA_EMPTY);
+            for (auto const &[ v, fa ] : a.rows) {
+                struct fa *t = fa_union(u, fa);
+                fa_free(u);
+                u = t;
+                fa_minimize(u);
+            }
+            return u;
+        };
+        auto keep_missing = [&](automata &a, struct fa *other) {
+            for (auto &[ v, fa ] : a.rows) {
+                const value vq = quant ? quantise(v) : v;
+                if (std::isinf(vq)) {
+                    continue;
+                }
+                auto rest = fa_minus(fa, other);
+                if (fa_is_basic(rest, FA_EMPTY)) {
+                    fa_free(rest);
+                } else {
+                    add_row(vq, rest);
+                }
+            }
+        };
+        struct fa *u1 = all_assignments(a1);
+        struct fa *u2 = all_assignments(a2);
+        keep_missing(a1, u2);
+        keep_missing(a2, u1);
+        fa_free(u1);
+        fa_free(u2);
     }
 
     //sort(keys.begin(), keys.end());
@@ -188,7 +237,8 @@ static inline std::vector<automata> split_remove_last_var(const automata &a) {
     return res;
 }
 
-static inline automata join_bucket(std::vector<automata> &bucket, bool quant, std::vector<size_t> const &pos, std::vector<size_t> const &domains) {
+static inline automata join_bucket(std::vector<automata> &bucket, bool quant, std::vector<size_t> const &pos,
+                                   std::vector<size_t> const &domains, bool full_outer = false) {
 
     automata res = std::move(bucket.front());
 
@@ -196,7 +246,7 @@ static inline automata join_bucket(std::vector<automata> &bucket, bool quant, st
         #ifdef HEAP_PROFILER
         HeapProfilerDump("pre-join");
         #endif
-        automata joined = join(res, *it, quant, pos, domains);
+        automata joined = join(res, *it, quant, pos, domains, full_outer);
         #ifdef HEAP_PROFILER
         HeapProfilerDump("post-join");
         #endif
@@ -218,11 +268,12 @@ static inline automata join_bucket(std::vector<automata> &bucket, bool quant, st
     return res;
 }
 
-automata map_reduce_last_var(automata &a, bool quant, std::vector<size_t> const &pos, std::vector<size_t> const &domains) {
+automata map_reduce_last_var(automata &a, bool quant, std::vector<size_t> const &pos,
+                             std::vector<size_t> const &domains, bool log_domain) {
 
     //automata_dot(a, "datasets/wcsp/map");
     auto automatas = split_remove_last_var(a);
-    auto j = join_bucket(automatas, quant, pos, domains);
+    auto j = join_bucket(automatas, quant, pos, domains, log_domain);
     //automata_dot(j, "datasets/wcsp/map");
     return j;
 }
