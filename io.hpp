@@ -15,6 +15,8 @@ std::pair<std::vector<size_t>, std::vector<std::vector<weight>>> read_domains_ad
 
 std::vector<table> read_tables(const char *instance, int type, std::vector<size_t> const &pos, value threshold);
 
+std::vector<char> read_sum_vars(const char *filename, size_t n_vars);
+
 //void export_wcsp(std::vector<std::vector<automata>> buckets, std::vector<size_t> const &domains, const char *wcsp);
 
 #endif

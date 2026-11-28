@@ -429,6 +429,35 @@ std::vector<table> read_tables(const char *instance, int type, std::vector<size_
     }
 }
 
+std::vector<char> read_sum_vars(const char *filename, size_t n_vars) {
+
+    std::ifstream f(filename);
+    std::vector<char> is_sum(n_vars, 0);
+    size_t n, var;
+    size_t count = 0;
+
+    if (!(f >> n)) {
+        fmt::print(stderr, "{}: invalid SUM variables file (missing number of variables)\n", filename);
+        exit(EXIT_FAILURE);
+    }
+
+    while (f >> var) {
+        if (var >= n_vars) {
+            fmt::print(stderr, "{}: SUM variable {} out of range [0, {})\n", filename, var, n_vars);
+            exit(EXIT_FAILURE);
+        }
+        is_sum[var] = 1;
+        count++;
+    }
+
+    if (!f.eof() || count != n) {
+        fmt::print(stderr, "{}: invalid SUM variables file (expected {} variables, found {})\n", filename, n, count);
+        exit(EXIT_FAILURE);
+    }
+
+    return is_sum;
+}
+
 /*void export_wcsp(std::vector<std::vector<automata>> buckets, std::vector<size_t> const &domains, const char *wcsp) {
 
     ostringstream oss;

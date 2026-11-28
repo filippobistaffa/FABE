@@ -345,11 +345,30 @@ static inline size_t push_bucket(automata &&a, std::vector<std::vector<automata>
 }
 
 static inline value process_bucket(std::vector<automata> &bucket, std::vector<std::vector<automata>> &buckets, bool quant,
-                                   std::vector<size_t> const &pos, std::vector<size_t> const &domains) {
+                                   std::vector<size_t> const &pos, std::vector<size_t> const &domains,
+                                   std::vector<char> const &is_sum) {
 
     if (bucket.size()) {
         auto h = join_bucket(bucket, quant, pos, domains);
         if (h.rows.size() > 0) {
+            if (!is_sum.empty() && is_sum[h.vars.back()]) {
+                automata r = map_reduce_last_var(h, quant, pos, domains, true);
+                free_automata(h);
+                if (r.vars.empty()) {
+                    const value res = r.rows.empty() ? std::numeric_limits<value>::infinity() : r.rows.begin()->first;
+                    free_automata(r);
+                    return res;
+                }
+                if (r.rows.empty()) {
+                    return std::numeric_limits<value>::infinity();
+                }
+                #ifdef DEBUG_BUCKETS
+                fmt::print("Result placed in bucket {}\n", push_bucket(std::move(r), buckets, pos));
+                #else
+                push_bucket(std::move(r), buckets, pos);
+                #endif
+                return 0;
+            }
             //automata_dot(h, "dot");
             const value res = reduce_last_var(h);
             if (h.vars.size() > 0) {
@@ -427,7 +446,8 @@ std::vector<std::vector<automata>> compute_buckets(std::vector<automata> &&autom
 
 value bucket_elimination(std::vector<std::vector<automata>> &buckets, bool quant,
                          std::vector<size_t> const &order, std::vector<size_t> const &pos,
-                         std::vector<size_t> const &domains, size_t ibound) {
+                         std::vector<size_t> const &domains, size_t ibound,
+                         std::vector<char> const &is_sum) {
 
     #ifdef CPU_PROFILER
     ProfilerStart(CPU_PROFILER_OUTPUT);
@@ -449,10 +469,12 @@ value bucket_elimination(std::vector<std::vector<automata>> &buckets, bool quant
             fmt::print("There are {} mini-buckets\n", mb.size());
             #endif
             for (auto &bucket : mb) {
-                optimal += process_bucket(bucket, buckets, quant, pos, domains);
+                optimal += process_bucket(bucket, buckets, quant, pos, domains, is_sum);
             }
+        } else if (!is_sum.empty() && is_sum[*it] && buckets[*it].empty()) {
+            optimal -= std::log((value) domains[*it]);
         } else {
-            optimal += process_bucket(buckets[*it], buckets, quant, pos, domains);
+            optimal += process_bucket(buckets[*it], buckets, quant, pos, domains, is_sum);
         }
         #ifndef DEBUG_BUCKETS
         log_progress_increase(1, order.size());

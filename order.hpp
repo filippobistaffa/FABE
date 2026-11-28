@@ -31,7 +31,8 @@ struct compare_vec {
     std::vector<T> const &vec;
 };
 
-std::vector<size_t> greedy_order(std::vector<std::vector<weight>> const &adj, int order_heur = O_WEIGHTED_MIN_FILL, int tie_heur = T_UNIQUENESS);
+std::vector<size_t> greedy_order(std::vector<std::vector<weight>> const &adj, int order_heur = O_WEIGHTED_MIN_FILL, int tie_heur = T_UNIQUENESS,
+                                 std::vector<char> const &is_sum = {});
 
 size_t induced_width(std::vector<std::vector<weight>> const &adj, std::vector<size_t> const &order);
 

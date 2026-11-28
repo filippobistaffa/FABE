@@ -30,7 +30,26 @@ bool parallel = false;
 static inline void print_usage(const char *bin) {
 
     fmt::print(stderr, "Usage: {} [-h] [-a bub|brz|hop] [-i bound] [-o wmf|mf|miw|md|random|*.pt] ", bin);
-    fmt::print(stderr, "[-t unique|random] [-s seed] [-O order] [-r] -f instance\n");
+    fmt::print(stderr, "[-t unique|random] [-s seed] [-O order] [-S sumvars] [-r] -f instance\n");
+}
+
+static inline bool valid_mmap_order(std::vector<size_t> const &order, std::vector<size_t> const &domains,
+                                    std::vector<char> const &is_sum) {
+
+    bool map_seen = false;
+
+    for (auto var : order) {
+        if (domains[var] == 1) {
+            continue;
+        }
+        if (!is_sum[var]) {
+            map_seen = true;
+        } else if (map_seen) {
+            return false;
+        }
+    }
+
+    return true;
 }
 
 int main(int argc, char *argv[]) {
@@ -43,11 +62,12 @@ int main(int argc, char *argv[]) {
     char *instance = nullptr;
     char *pseudotree = nullptr;
     char *order_file = nullptr;
+    char *sum_file = nullptr;
     size_t seed = time(nullptr);
     bool print_red = false;
     int opt;
 
-    while ((opt = getopt(argc, argv, "a:i:f:o:t:s:O:hr")) != -1) {
+    while ((opt = getopt(argc, argv, "a:i:f:o:t:s:O:S:hr")) != -1) {
         switch (opt) {
             case 'a':
                 if (strcmp(optarg, "bub") == 0) {
@@ -113,6 +133,15 @@ int main(int argc, char *argv[]) {
             case 'O':
                 order_file = optarg;
                 continue;
+            case 'S':
+                if (std::filesystem::exists(optarg)) {
+                    sum_file = optarg;
+                } else {
+                    fmt::print(stderr, "{}: file not found -- '{}'\n", argv[0], optarg);
+                    print_usage(argv[0]);
+                    return EXIT_FAILURE;
+                }
+                continue;
             case 'h':
             default :
                 print_usage(argv[0]);
@@ -172,6 +201,16 @@ int main(int argc, char *argv[]) {
     log_fmt("Thresholds value", threshold);
 
     auto [ domains, adj ] = read_domains_adj(instance, inst_type);
+    std::vector<char> is_sum;
+
+    if (sum_file) {
+        if (ibound) {
+            fmt::print(stderr, "{}: -i is not supported together with -S\n", argv[0]);
+            return EXIT_FAILURE;
+        }
+        is_sum = read_sum_vars(sum_file, domains.size());
+        log_fmt("SUM variables", fmt::format("{}/{} ({})", std::count(is_sum.begin(), is_sum.end(), 1), domains.size(), sum_file));
+    }
     //print_adj(adj);
     //fmt::print("\n");
 
@@ -184,6 +223,10 @@ int main(int argc, char *argv[]) {
     if (pseudotree) {
         log_fmt("Variable order heuristic", pseudotree);
         order = read_pseudotree_order(pseudotree, domains);
+        if (!is_sum.empty() && !valid_mmap_order(order, domains, is_sum)) {
+            fmt::print(stderr, "{}: the order in '{}' eliminates a MAP variable before a SUM variable\n", argv[0], pseudotree);
+            return EXIT_FAILURE;
+        }
     } else {
         srand(seed);
         if (ord_heur == O_RANDOM) {
@@ -191,10 +234,13 @@ int main(int argc, char *argv[]) {
             order.resize(domains.size());
             std::iota(order.begin(), order.end(), 0);
             std::shuffle(order.begin(), order.end(), std::default_random_engine{seed});
+            if (!is_sum.empty()) {
+                std::stable_partition(order.begin(), order.end(), [&](size_t var) { return is_sum[var]; });
+            }
         } else {
             log_fmt("Variable order heuristic", ord_heur_names[ord_heur]);
             log_fmt("Tie-breaking heuristic", tie_heur_names[tie_heur]);
-            order = greedy_order(adj, ord_heur, tie_heur);
+            order = greedy_order(adj, ord_heur, tie_heur, is_sum);
         }
     }
 
@@ -259,7 +305,7 @@ int main(int argc, char *argv[]) {
         exit(0);
     }
 
-    const auto optimal = bucket_elimination(buckets, inst_type == MPE, order, pos, domains, ibound);
+    const auto optimal = bucket_elimination(buckets, inst_type == MPE, order, pos, domains, ibound, is_sum);
     runtime = std::chrono::high_resolution_clock::now() - start_t;
     if (inst_type == WCSP) {
         log_fmt("Solution value", optimal);

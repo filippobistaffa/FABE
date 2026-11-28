@@ -76,7 +76,8 @@ static inline void connect_neighbours(int order_heur, std::vector<std::vector<we
     }
 }
 
-std::vector<size_t> greedy_order(std::vector<std::vector<weight>> const &adj, int order_heur, int tie_heur) {
+std::vector<size_t> greedy_order(std::vector<std::vector<weight>> const &adj, int order_heur, int tie_heur,
+                                 std::vector<char> const &is_sum) {
 
     std::vector<size_t> order;
     std::vector<std::vector<weight>> tmp_adj(adj);
@@ -88,6 +89,12 @@ std::vector<size_t> greedy_order(std::vector<std::vector<weight>> const &adj, in
         avg_w[i] = accumulate(tmp_adj[i].begin(), tmp_adj[i].end(), 0.0) / tmp_adj.size();
     }
 
+    size_t sum_left = 0;
+
+    for (auto s : is_sum) {
+        sum_left += s;
+    }
+
     //std::vector<weight> avg_w_in = avg_w;
 
     while (!not_marked.empty()) {
@@ -97,6 +104,9 @@ std::vector<size_t> greedy_order(std::vector<std::vector<weight>> const &adj, in
         std::vector<size_t> cand;
         weight min_met = std::numeric_limits<weight>::max();
         for (auto i : not_marked) {
+            if (sum_left && !is_sum[i]) {
+                continue;
+            }
             weight met = metric(order_heur, tmp_adj, i, avg_w);
             #ifdef DEBUG_GREEDY_ORDER
             fmt::print("metric({}) = {} (min = {})\n", i, met, min_met);
@@ -125,6 +135,9 @@ std::vector<size_t> greedy_order(std::vector<std::vector<weight>> const &adj, in
         #ifdef DEBUG_GREEDY_ORDER
         fmt::print("selected = {}\n", sel);
         #endif
+        if (sum_left && is_sum[sel]) {
+            sum_left--;
+        }
         // connect neighbours
         if (order_heur != O_MIN_DEGREE) {
             connect_neighbours(order_heur, tmp_adj, sel, avg_w);
