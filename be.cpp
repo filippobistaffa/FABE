@@ -224,7 +224,7 @@ static inline std::vector<automata> split_remove_last_var(const automata &a) {
         };
         for (auto const &[ v, fa ] : a.rows) {
             auto fa_intersection = fa_filter_intersect_remove_last(fa, &a.domains[0], a.domains.size(), d);
-            if (fa_is_empty(fa_intersection)) {
+            if (fa_is_basic(fa_intersection, FA_EMPTY)) {
                 fa_free(fa_intersection);
             } else {
                 b.rows.insert({ v, fa_intersection });

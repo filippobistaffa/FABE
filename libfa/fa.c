@@ -4912,10 +4912,6 @@ struct fa *fa_filter_intersect_remove_last(struct fa *fa, const size_t *domains,
     return intersection;
 }
 
-bool fa_is_empty(struct fa *fa) {
-    return fa->initial->tused == 0;
-}
-
 void fa_merge_accept(struct fa *fa) {
     struct state *accept = add_state(fa, 0);
     list_for_each(st, fa->initial) {
