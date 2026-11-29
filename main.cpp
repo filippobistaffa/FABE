@@ -30,7 +30,7 @@ bool parallel = false;
 static inline void print_usage(const char *bin) {
 
     fmt::print(stderr, "Usage: {} [-h] [-a bub|brz|hop] [-i bound] [-o wmf|mf|miw|md|random|*.pt] ", bin);
-    fmt::print(stderr, "[-t unique|random] [-s seed] [-O order] [-S sumvars] [-r] -f instance\n");
+    fmt::print(stderr, "[-t unique|random] [-s seed] [-O order] [-M mapvars] [-r] -f instance\n");
 }
 
 static inline bool valid_mmap_order(std::vector<size_t> const &order, std::vector<size_t> const &domains,
@@ -62,12 +62,12 @@ int main(int argc, char *argv[]) {
     char *instance = nullptr;
     char *pseudotree = nullptr;
     char *order_file = nullptr;
-    char *sum_file = nullptr;
+    char *map_file = nullptr;
     size_t seed = time(nullptr);
     bool print_red = false;
     int opt;
 
-    while ((opt = getopt(argc, argv, "a:i:f:o:t:s:O:S:hr")) != -1) {
+    while ((opt = getopt(argc, argv, "a:i:f:o:t:s:O:M:hr")) != -1) {
         switch (opt) {
             case 'a':
                 if (strcmp(optarg, "bub") == 0) {
@@ -133,9 +133,9 @@ int main(int argc, char *argv[]) {
             case 'O':
                 order_file = optarg;
                 continue;
-            case 'S':
+            case 'M':
                 if (std::filesystem::exists(optarg)) {
-                    sum_file = optarg;
+                    map_file = optarg;
                 } else {
                     fmt::print(stderr, "{}: file not found -- '{}'\n", argv[0], optarg);
                     print_usage(argv[0]);
@@ -203,13 +203,13 @@ int main(int argc, char *argv[]) {
     auto [ domains, adj ] = read_domains_adj(instance, inst_type);
     std::vector<char> is_sum;
 
-    if (sum_file) {
+    if (map_file) {
         if (ibound) {
-            fmt::print(stderr, "{}: -i is not supported together with -S\n", argv[0]);
+            fmt::print(stderr, "{}: -i is not supported together with -M\n", argv[0]);
             return EXIT_FAILURE;
         }
-        is_sum = read_sum_vars(sum_file, domains.size());
-        log_fmt("SUM variables", fmt::format("{}/{} ({})", std::count(is_sum.begin(), is_sum.end(), 1), domains.size(), sum_file));
+        is_sum = read_map_vars(map_file, domains.size());
+        log_fmt("MAP variables", fmt::format("{}/{} ({})", std::count(is_sum.begin(), is_sum.end(), 0), domains.size(), map_file));
     }
     //print_adj(adj);
     //fmt::print("\n");

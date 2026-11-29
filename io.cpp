@@ -429,29 +429,29 @@ std::vector<table> read_tables(const char *instance, int type, std::vector<size_
     }
 }
 
-std::vector<char> read_sum_vars(const char *filename, size_t n_vars) {
+std::vector<char> read_map_vars(const char *filename, size_t n_vars) {
 
     std::ifstream f(filename);
-    std::vector<char> is_sum(n_vars, 0);
+    std::vector<char> is_sum(n_vars, 1);
     size_t n, var;
     size_t count = 0;
 
     if (!(f >> n)) {
-        fmt::print(stderr, "{}: invalid SUM variables file (missing number of variables)\n", filename);
+        fmt::print(stderr, "{}: invalid MAP variables file (missing number of variables)\n", filename);
         exit(EXIT_FAILURE);
     }
 
     while (f >> var) {
         if (var >= n_vars) {
-            fmt::print(stderr, "{}: SUM variable {} out of range [0, {})\n", filename, var, n_vars);
+            fmt::print(stderr, "{}: MAP variable {} out of range [0, {})\n", filename, var, n_vars);
             exit(EXIT_FAILURE);
         }
-        is_sum[var] = 1;
+        is_sum[var] = 0;
         count++;
     }
 
     if (!f.eof() || count != n) {
-        fmt::print(stderr, "{}: invalid SUM variables file (expected {} variables, found {})\n", filename, n, count);
+        fmt::print(stderr, "{}: invalid MAP variables file (expected {} variables, found {})\n", filename, n, count);
         exit(EXIT_FAILURE);
     }
 
