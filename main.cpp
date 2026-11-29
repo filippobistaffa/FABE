@@ -209,7 +209,7 @@ int main(int argc, char *argv[]) {
             return EXIT_FAILURE;
         }
         is_sum = read_map_vars(map_file, domains.size());
-        log_fmt("MAP variables", fmt::format("{}/{} ({})", std::count(is_sum.begin(), is_sum.end(), 0), domains.size(), map_file));
+        log_fmt("MAP variables", fmt::format("{}/{}", std::count(is_sum.begin(), is_sum.end(), 0), domains.size()));
     }
     //print_adj(adj);
     //fmt::print("\n");
