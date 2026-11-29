@@ -21,6 +21,7 @@ set(EXCLUDED_WARNINGS
 
 set(OPTIMIZATION_COMPILE_FLAGS
     -Ofast
+    -fno-finite-math-only
     -march=native
     -funroll-loops
     -funsafe-loop-optimizations
