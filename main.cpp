@@ -30,7 +30,7 @@ bool parallel = false;
 static inline void print_usage(const char *bin) {
 
     fmt::print(stderr, "Usage: {} [-h] [-a bub|brz|hop] [-i bound] [-o wmf|mf|miw|md|random|*.pt] ", bin);
-    fmt::print(stderr, "[-t unique|random] [-s seed] [-O order] [-P pseudotree] [-M mapvars] [-r] -f instance\n");
+    fmt::print(stderr, "[-t unique|random] [-s seed] [-O order] [-P pseudotree] [-m mapvars] [-r] -f instance\n");
 }
 
 static inline bool valid_mmap_order(std::vector<size_t> const &order, std::vector<size_t> const &domains,
@@ -68,7 +68,7 @@ int main(int argc, char *argv[]) {
     bool print_red = false;
     int opt;
 
-    while ((opt = getopt(argc, argv, "a:i:f:o:t:s:O:M:P:hr")) != -1) {
+    while ((opt = getopt(argc, argv, "a:i:f:o:t:s:O:m:P:hr")) != -1) {
         switch (opt) {
             case 'a':
                 if (strcmp(optarg, "bub") == 0) {
@@ -137,7 +137,7 @@ int main(int argc, char *argv[]) {
             case 'P':
                 pt_file = optarg;
                 continue;
-            case 'M':
+            case 'm':
                 if (std::filesystem::exists(optarg)) {
                     map_file = optarg;
                 } else {
