@@ -40,4 +40,7 @@ std::vector<size_t> read_pseudotree_order(const char *filename, std::vector<size
 
 void export_order(std::vector<size_t> const &order, std::vector<size_t> const &domains, const char *output);
 
+void export_pseudotree(std::vector<size_t> const &order, std::vector<std::vector<weight>> const &adj,
+                       std::vector<size_t> const &domains, const char *output);
+
 #endif

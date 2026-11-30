@@ -6,6 +6,8 @@
 #include <algorithm>      // count_if
 #include <fstream>        // ifstream, getline
 #include <unordered_set>  // unordered_set
+#include <sstream>        // ostringstream
+#include <utility>        // pair
 
 // fmt library
 #include <fmt/core.h>
@@ -273,6 +275,97 @@ void export_order(std::vector<size_t> const &order, std::vector<size_t> const &d
             oss << *it - rem[*it] << '\n';
         }
     }
+
+    std::ofstream f(output);
+    f << oss.str();
+    f.close();
+}
+
+void export_pseudotree(std::vector<size_t> const &order, std::vector<std::vector<weight>> const &adj,
+                       std::vector<size_t> const &domains, const char *output) {
+
+    const size_t n = order.size();
+    const size_t ROOT = n;  // dummy root
+
+    // re-indexing (evidence variables, i.e. domain 1, are removed)
+    std::vector<size_t> idx(n);
+    size_t cnt = 0;
+    for (size_t v = 0; v < n; ++v) {
+        idx[v] = cnt;
+        if (domains[v] > 1) {
+            cnt++;
+        }
+    }
+
+    // elimination position (order is root-first, so elimination goes from the back)
+    std::vector<size_t> elim_pos(n);
+    for (size_t i = 0; i < n; ++i) {
+        elim_pos[order[n - 1 - i]] = i;
+    }
+
+    // remove evidence variables from the graph
+    std::vector<std::vector<weight>> tmp_adj(adj);
+    for (size_t v = 0; v < n; ++v) {
+        if (domains[v] == 1) {
+            for (size_t u = 0; u < n; ++u) {
+                tmp_adj[u][v] = 0;
+            }
+            std::fill(tmp_adj[v].begin(), tmp_adj[v].end(), 0);
+        }
+    }
+
+    // parent = first eliminated neighbour in the induced graph
+    std::vector<size_t> parent(n, ROOT);
+    for (auto it = order.rbegin(); it != order.rend(); ++it) {
+        const size_t v = *it;
+        if (domains[v] == 1) {
+            continue;
+        }
+        std::vector<size_t> nb;
+        for (size_t u = 0; u < n; ++u) {
+            if (u != v && tmp_adj[v][u]) {
+                nb.push_back(u);
+            }
+        }
+        for (auto u : nb) {
+            if (parent[v] == ROOT || elim_pos[u] < elim_pos[parent[v]]) {
+                parent[v] = u;
+            }
+        }
+        for (size_t a = 0; a < nb.size(); ++a) {
+            tmp_adj[nb[a]][v] = 0;
+            for (size_t b = a + 1; b < nb.size(); ++b) {
+                tmp_adj[nb[a]][nb[b]] = tmp_adj[nb[b]][nb[a]] = 1;
+            }
+        }
+        std::fill(tmp_adj[v].begin(), tmp_adj[v].end(), 0);
+    }
+
+    std::vector<std::vector<size_t>> children(n + 1);
+    for (size_t v = 0; v < n; ++v) {
+        if (domains[v] > 1) {
+            children[parent[v]].push_back(v);
+        }
+    }
+
+    // iterative DFS output: (cnt(r(a(b)(c))(d))), cnt = dummy root label as in DAOOPT
+    std::ostringstream oss;
+    oss << '(' << cnt;
+    std::vector<std::pair<size_t, size_t>> stack = { { ROOT, 0 } };
+    while (!stack.empty()) {
+        const size_t node = stack.back().first;
+        if (stack.back().second < children[node].size()) {
+            const size_t c = children[node][stack.back().second++];
+            oss << '(' << idx[c];
+            stack.push_back({ c, 0 });
+        } else {
+            stack.pop_back();
+            if (!stack.empty()) {
+                oss << ')';
+            }
+        }
+    }
+    oss << ")\n";
 
     std::ofstream f(output);
     f << oss.str();

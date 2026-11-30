@@ -30,7 +30,7 @@ bool parallel = false;
 static inline void print_usage(const char *bin) {
 
     fmt::print(stderr, "Usage: {} [-h] [-a bub|brz|hop] [-i bound] [-o wmf|mf|miw|md|random|*.pt] ", bin);
-    fmt::print(stderr, "[-t unique|random] [-s seed] [-O order] [-M mapvars] [-r] -f instance\n");
+    fmt::print(stderr, "[-t unique|random] [-s seed] [-O order] [-P pseudotree] [-M mapvars] [-r] -f instance\n");
 }
 
 static inline bool valid_mmap_order(std::vector<size_t> const &order, std::vector<size_t> const &domains,
@@ -62,12 +62,13 @@ int main(int argc, char *argv[]) {
     char *instance = nullptr;
     char *pseudotree = nullptr;
     char *order_file = nullptr;
+    char *pt_file = nullptr;
     char *map_file = nullptr;
     size_t seed = time(nullptr);
     bool print_red = false;
     int opt;
 
-    while ((opt = getopt(argc, argv, "a:i:f:o:t:s:O:M:hr")) != -1) {
+    while ((opt = getopt(argc, argv, "a:i:f:o:t:s:O:M:P:hr")) != -1) {
         switch (opt) {
             case 'a':
                 if (strcmp(optarg, "bub") == 0) {
@@ -132,6 +133,9 @@ int main(int argc, char *argv[]) {
                 continue;
             case 'O':
                 order_file = optarg;
+                continue;
+            case 'P':
+                pt_file = optarg;
                 continue;
             case 'M':
                 if (std::filesystem::exists(optarg)) {
@@ -256,9 +260,15 @@ int main(int argc, char *argv[]) {
     start_t = std::chrono::high_resolution_clock::now();
     log_fmt("Induced width", induced_width(adj, order));
 
-    if (order_file) {
-        export_order(order, domains, order_file);
-        log_fmt("Order file", order_file);
+    if (order_file || pt_file) {
+        if (order_file) {
+            export_order(order, domains, order_file);
+            log_fmt("Order file", order_file);
+        }
+        if (pt_file) {
+            export_pseudotree(order, adj, domains, pt_file);
+            log_fmt("Pseudo tree file", pt_file);
+        }
         log_line();
         return EXIT_SUCCESS;
     }
