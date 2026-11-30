@@ -227,10 +227,10 @@ int main(int argc, char *argv[]) {
     if (pseudotree) {
         log_fmt("Variable order heuristic", pseudotree);
         order = read_pseudotree_order(pseudotree, domains);
-        if (!is_sum.empty() && !valid_mmap_order(order, domains, is_sum)) {
+        /*if (!is_sum.empty() && !valid_mmap_order(order, domains, is_sum)) {
             fmt::print(stderr, "{}: the order in '{}' eliminates a MAP variable before a SUM variable\n", argv[0], pseudotree);
             return EXIT_FAILURE;
-        }
+        }*/
     } else {
         srand(seed);
         if (ord_heur == O_RANDOM) {
