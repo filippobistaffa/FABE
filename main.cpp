@@ -234,7 +234,7 @@ int main(int argc, char *argv[]) {
             return EXIT_FAILURE;
         }
         is_sum = read_map_vars(map_file, domains.size());
-        log_fmt("SUM variables", fmt::format("{}/{}", std::count(is_sum.begin(), is_sum.end(), 0), domains.size()));
+        log_fmt("SUM variables", fmt::format("{}/{}", std::count(is_sum.begin(), is_sum.end(), 1), domains.size()));
     }
     //print_adj(adj);
     //fmt::print("\n");
@@ -365,7 +365,7 @@ int main(int argc, char *argv[]) {
             { "redundancy", 1 - (actual_rows / total_rows) }
         };
         if (map_file) {
-            json["input"]["sum_variables"] = std::count(is_sum.begin(), is_sum.end(), 0);
+            json["input"]["sum_variables"] = std::count(is_sum.begin(), is_sum.end(), 1);
             json["input"]["marginal"] = map_file;
         }
         json["output"] = {
