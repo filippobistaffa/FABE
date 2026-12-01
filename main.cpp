@@ -9,6 +9,7 @@
 #include <unistd.h>     // getopt
 #include <algorithm>    // reverse
 #include <random>       // shuffle
+#include <fstream>      // ofstream
 
 #include "be.hpp"
 #include "io.hpp"
@@ -21,6 +22,9 @@
 #include <fmt/ranges.h>
 #include <fmt/chrono.h>
 
+// json library
+#include "json.hpp"
+
 // print tables after parsing
 //#define PRINT_TABLES
 
@@ -28,11 +32,13 @@
 //#define EXPORT_AUTOMATA_DOT
 
 bool parallel = false;
+size_t total_states = 0;
+size_t total_keys = 0;
 
 static inline void print_usage(const char *bin) {
 
     fmt::print(stderr, "Usage: {} [-h] [-a bub|brz|hop] [-i bound] [-o wmf|mf|miw|md|random|*.pt] ", bin);
-    fmt::print(stderr, "[-t unique|random] [-s seed] [-O order] [-P pseudotree] [-m mapvars] [-q quantisation] [-r] -f instance\n");
+    fmt::print(stderr, "[-t unique|random] [-s seed] [-O order] [-P pseudotree] [-J json] [-m mapvars] [-q quantisation] [-r] -f instance\n");
 }
 
 static inline bool valid_mmap_order(std::vector<size_t> const &order, std::vector<size_t> const &domains,
@@ -66,12 +72,13 @@ int main(int argc, char *argv[]) {
     char *order_file = nullptr;
     char *pt_file = nullptr;
     char *map_file = nullptr;
+    char *json_file = nullptr;
     size_t seed = time(nullptr);
     bool print_red = false;
     value quantisation = 0;
     int opt;
 
-    while ((opt = getopt(argc, argv, "a:i:f:o:t:s:O:m:P:q:hr")) != -1) {
+    while ((opt = getopt(argc, argv, "a:i:f:o:t:s:O:m:P:J:q:hr")) != -1) {
         switch (opt) {
             case 'a':
                 if (strcmp(optarg, "bub") == 0) {
@@ -139,6 +146,9 @@ int main(int argc, char *argv[]) {
                 continue;
             case 'P':
                 pt_file = optarg;
+                continue;
+            case 'J':
+                json_file = optarg;
                 continue;
             case 'm':
                 if (std::filesystem::exists(optarg)) {
@@ -224,7 +234,7 @@ int main(int argc, char *argv[]) {
             return EXIT_FAILURE;
         }
         is_sum = read_map_vars(map_file, domains.size());
-        log_fmt("MAP variables", fmt::format("{}/{}", std::count(is_sum.begin(), is_sum.end(), 0), domains.size()));
+        log_fmt("SUM variables", fmt::format("{}/{}", std::count(is_sum.begin(), is_sum.end(), 0), domains.size()));
     }
     //print_adj(adj);
     //fmt::print("\n");
@@ -267,9 +277,11 @@ int main(int argc, char *argv[]) {
     }
 
     std::chrono::duration<double> runtime = std::chrono::high_resolution_clock::now() - start_t;
+    const auto order_runtime = runtime;
     log_fmt("Order computation runtime", fmt::format("{:%T}", runtime));
     start_t = std::chrono::high_resolution_clock::now();
-    log_fmt("Induced width", induced_width(adj, order));
+    const auto iw = induced_width(adj, order);
+    log_fmt("Induced width", iw);
 
     if (order_file || pt_file) {
         if (order_file) {
@@ -297,13 +309,13 @@ int main(int argc, char *argv[]) {
     std::vector<automata> automatas(tables.size());
     double total_rows = 0;
     double actual_rows = 0;
-    value tot_error = 0;
+    value total_error = 0;
 
     #pragma omp parallel for schedule(dynamic) if (parallel)
     for (size_t i = 0; i < tables.size(); ++i) {
         auto [ a, error ] = compute_automata(tables[i], tolerance);
         automatas[i] = std::move(a);
-        tot_error += error;
+        total_error += error;
         actual_rows += automatas[i].rows.size();
         total_rows += accumulate(automatas[i].domains.begin(),
                      automatas[i].domains.end(),
@@ -333,11 +345,40 @@ int main(int argc, char *argv[]) {
     } else {
         log_fmt("Solution value (-log)", fmt::format("{:.3f} ({:.3f})", exp(-(optimal)), optimal));
     }
-    if (tot_error != 0) {
-        log_string("Optimality gap", fmt::format("{} ({:3f}%)", tot_error, 100 * (tot_error) / optimal));
+    if (total_error != 0) {
+        log_string("Optimality gap", fmt::format("{} ({:3f}%)", total_error, 100 * (total_error) / optimal));
     }
     log_fmt("Bucket elimination runtime", fmt::format("{:%T}", runtime));
     log_line();
+
+    // export json if necessary
+    #define JSON_FIELD(VAR) {#VAR, VAR}
+    if (json_file) {
+        nlohmann::json json;
+        json["input"] = {
+            JSON_FIELD(instance),
+            JSON_FIELD(seed),
+            JSON_FIELD(ibound),
+            JSON_FIELD(quantisation),
+            { "induced_width", iw },
+            { "order", pseudotree ? pseudotree : ord_heur_names[ord_heur] },
+            { "redundancy", 1 - (actual_rows / total_rows) }
+        };
+        if (map_file) {
+            json["input"]["sum_variables"] = std::count(is_sum.begin(), is_sum.end(), 0);
+            json["input"]["marginal"] = map_file;
+        }
+        json["output"] = {
+            { "order_runtime", order_runtime.count() },
+            { "be_runtime", runtime.count() },
+            { "solution", inst_type == WCSP ? optimal : exp(-(optimal)) },
+            JSON_FIELD(total_states),
+            JSON_FIELD(total_keys),
+        };
+        std::ofstream of(json_file);
+        of << json.dump(2);
+        of.close();
+    }
 
     return EXIT_SUCCESS;
 }

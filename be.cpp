@@ -38,8 +38,8 @@
 #define SET_OP(OP, X, Y, R, CMP) (OP((X).begin(), (X).end(), (Y).begin(), (Y).end(), inserter((R), (R).begin()), CMP))
 
 extern bool parallel;
-size_t tot_states;
-size_t tot_keys;
+extern size_t total_states;
+extern size_t total_keys;
 
 static inline value quantise(value val, value quantisation) {
 
@@ -185,7 +185,7 @@ static inline automata join(automata &a1, automata &a2, std::vector<size_t> cons
 
     //sort(keys.begin(), keys.end());
     //fmt::print("{}\n", keys, "keys");
-    tot_keys += keys.size();
+    total_keys += keys.size();
 
     //#pragma omp parallel for schedule(dynamic) if (parallel)
     for (size_t i = 0; i < keys.size(); ++i) {
@@ -262,7 +262,7 @@ static inline automata join_bucket(std::vector<automata> &bucket, std::vector<si
     }
 
     for (auto &[ v, fa ] : res.rows) {
-        tot_states += fa_n_states(fa);
+        total_states += fa_n_states(fa);
     }
 
     return res;
@@ -491,8 +491,8 @@ value bucket_elimination(std::vector<std::vector<automata>> &buckets,
     #endif
 
     log_line();
-    log_fmt("Total number of automata states", tot_states);
-    log_fmt("Total number of keys", tot_keys);
+    log_fmt("Total number of automata states", total_states);
+    log_fmt("Total number of keys", total_keys);
 
     return optimal;
 }

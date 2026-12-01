@@ -52,6 +52,12 @@ FetchContent_Declare(fmt
 )
 FetchContent_MakeAvailable(fmt)
 
+# json library
+set(JSON_HPP_URL "https://raw.githubusercontent.com/nlohmann/json/develop/single_include/nlohmann/json.hpp")
+set(JSON_HPP_PATH "${CMAKE_BINARY_DIR}/json.hpp")
+file(DOWNLOAD ${JSON_HPP_URL} ${JSON_HPP_PATH})
+include_directories(${CMAKE_BINARY_DIR})
+
 find_package(OpenMP REQUIRED)
 
 LIST(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}")
