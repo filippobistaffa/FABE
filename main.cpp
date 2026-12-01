@@ -4,6 +4,8 @@
 #include <chrono>       // time measurement
 #include <numeric>      // accumulate
 #include <string.h>     // strcmp
+#include <cstdlib>      // strtod
+#include <cmath>        // isfinite
 #include <unistd.h>     // getopt
 #include <algorithm>    // reverse
 #include <random>       // shuffle
@@ -30,7 +32,7 @@ bool parallel = false;
 static inline void print_usage(const char *bin) {
 
     fmt::print(stderr, "Usage: {} [-h] [-a bub|brz|hop] [-i bound] [-o wmf|mf|miw|md|random|*.pt] ", bin);
-    fmt::print(stderr, "[-t unique|random] [-s seed] [-O order] [-P pseudotree] [-m mapvars] [-r] -f instance\n");
+    fmt::print(stderr, "[-t unique|random] [-s seed] [-O order] [-P pseudotree] [-m mapvars] [-q quantisation] [-r] -f instance\n");
 }
 
 static inline bool valid_mmap_order(std::vector<size_t> const &order, std::vector<size_t> const &domains,
@@ -66,9 +68,10 @@ int main(int argc, char *argv[]) {
     char *map_file = nullptr;
     size_t seed = time(nullptr);
     bool print_red = false;
+    value quantisation = 0;
     int opt;
 
-    while ((opt = getopt(argc, argv, "a:i:f:o:t:s:O:m:P:hr")) != -1) {
+    while ((opt = getopt(argc, argv, "a:i:f:o:t:s:O:m:P:q:hr")) != -1) {
         switch (opt) {
             case 'a':
                 if (strcmp(optarg, "bub") == 0) {
@@ -146,6 +149,17 @@ int main(int argc, char *argv[]) {
                     return EXIT_FAILURE;
                 }
                 continue;
+            case 'q': {
+                char *endptr = nullptr;
+                double val = std::strtod(optarg, &endptr);
+                if (endptr == optarg || *endptr != '\0' || !std::isfinite(val) || val < 0) {
+                    fmt::print(stderr, "{}: invalid quantisation value -- '{}'\n", argv[0], optarg);
+                    print_usage(argv[0]);
+                    return EXIT_FAILURE;
+                }
+                quantisation = static_cast<value>(val);
+                continue;
+            }
             case 'h':
             default :
                 print_usage(argv[0]);
@@ -170,6 +184,7 @@ int main(int argc, char *argv[]) {
         log_fmt("Instance type", "WCSP");
         //log_fmt("Bucket elimination algorithm", "MIN-SUM");
         inst_type = WCSP;
+        quantisation = 0;
     } else {
         log_fmt("Instance type", "UAI");
         //log_fmt("Bucket elimination algorithm", "MIN-SUM with -log()");
@@ -180,12 +195,8 @@ int main(int argc, char *argv[]) {
     log_fmt("Automata minimisation algorithm", algorithms[fa_minimization_algorithm]);
     log_fmt("I-bound", (ibound == 0) ? "inf" : fmt::format("{}", ibound));
 
-    if constexpr (QUANTISATION) {
-        if (inst_type == WCSP) {
-            log_fmt("Precision", "-");
-        } else {
-            log_fmt("Precision", 1 / QUANTISATION);
-        }
+    if (quantisation > 0) {
+        log_fmt("Precision", 1 / quantisation);
     } else {
         log_fmt("Precision", "-");
     }
@@ -315,7 +326,7 @@ int main(int argc, char *argv[]) {
         exit(0);
     }
 
-    const auto optimal = bucket_elimination(buckets, inst_type == MPE, order, pos, domains, ibound, is_sum);
+    const auto optimal = bucket_elimination(buckets, order, pos, domains, ibound, is_sum, quantisation);
     runtime = std::chrono::high_resolution_clock::now() - start_t;
     if (inst_type == WCSP) {
         log_fmt("Solution value", optimal);

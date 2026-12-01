@@ -41,11 +41,11 @@ extern bool parallel;
 size_t tot_states;
 size_t tot_keys;
 
-value quantise(value val) {
+static inline value quantise(value val, value quantisation) {
 
-    if constexpr (QUANTISATION) {
-        const value q = floor(std::exp(-val) * QUANTISATION);
-        return -log(q / QUANTISATION);
+    if (quantisation > 0) {
+        const value q = floor(std::exp(-val) * quantisation);
+        return -log(q / quantisation);
     } else {
         return val;
     }
@@ -60,8 +60,9 @@ static inline value log_sum_exp(value a, value b) {
     return a - std::log1p(std::exp(a - b));
 }
 
-static inline automata join(automata &a1, automata &a2, bool quant, std::vector<size_t> const &pos,
-                            std::vector<size_t> const &domains, bool full_outer = false) {
+static inline automata join(automata &a1, automata &a2, std::vector<size_t> const &pos,
+                            std::vector<size_t> const &domains, bool full_outer = false,
+                            value quantisation = 0) {
 
     #ifdef PRINT_TABLES
     fmt::print("\nJoining:\n\n");
@@ -136,9 +137,7 @@ static inline automata join(automata &a1, automata &a2, bool quant, std::vector<
     for (auto &[ v1, fa1 ] : a1.rows) {
         for (auto &[ v2, fa2 ] : a2.rows) {
             value v1v2 = full_outer ? log_sum_exp(v1, v2) : v1 + v2;
-            if (quant) {
-                v1v2 = quantise(v1v2);
-            }
+            v1v2 = quantise(v1v2, quantisation);
             if (std::isinf(v1v2)) {
                 continue;
             }
@@ -164,7 +163,7 @@ static inline automata join(automata &a1, automata &a2, bool quant, std::vector<
         };
         auto keep_missing = [&](automata &a, struct fa *other) {
             for (auto &[ v, fa ] : a.rows) {
-                const value vq = quant ? quantise(v) : v;
+                const value vq = quantise(v, quantisation);
                 if (std::isinf(vq)) {
                     continue;
                 }
@@ -237,8 +236,9 @@ static inline std::vector<automata> split_remove_last_var(const automata &a) {
     return res;
 }
 
-static inline automata join_bucket(std::vector<automata> &bucket, bool quant, std::vector<size_t> const &pos,
-                                   std::vector<size_t> const &domains, bool full_outer = false) {
+static inline automata join_bucket(std::vector<automata> &bucket, std::vector<size_t> const &pos,
+                                   std::vector<size_t> const &domains, bool full_outer = false,
+                                   value quantisation = 0) {
 
     automata res = std::move(bucket.front());
 
@@ -246,7 +246,7 @@ static inline automata join_bucket(std::vector<automata> &bucket, bool quant, st
         #ifdef HEAP_PROFILER
         HeapProfilerDump("pre-join");
         #endif
-        automata joined = join(res, *it, quant, pos, domains, full_outer);
+        automata joined = join(res, *it, pos, domains, full_outer, quantisation);
         #ifdef HEAP_PROFILER
         HeapProfilerDump("post-join");
         #endif
@@ -268,12 +268,13 @@ static inline automata join_bucket(std::vector<automata> &bucket, bool quant, st
     return res;
 }
 
-automata map_reduce_last_var(automata &a, bool quant, std::vector<size_t> const &pos,
-                             std::vector<size_t> const &domains, bool log_domain) {
+automata map_reduce_last_var(automata &a, std::vector<size_t> const &pos,
+                             std::vector<size_t> const &domains, bool log_domain,
+                             value quantisation) {
 
     //automata_dot(a, "datasets/wcsp/map");
     auto automatas = split_remove_last_var(a);
-    auto j = join_bucket(automatas, quant, pos, domains, log_domain);
+    auto j = join_bucket(automatas, pos, domains, log_domain, quantisation);
     //automata_dot(j, "datasets/wcsp/map");
     return j;
 }
@@ -344,15 +345,15 @@ static inline size_t push_bucket(automata &&a, std::vector<std::vector<automata>
     return b;
 }
 
-static inline value process_bucket(std::vector<automata> &bucket, std::vector<std::vector<automata>> &buckets, bool quant,
+static inline value process_bucket(std::vector<automata> &bucket, std::vector<std::vector<automata>> &buckets,
                                    std::vector<size_t> const &pos, std::vector<size_t> const &domains,
-                                   std::vector<char> const &is_sum) {
+                                   std::vector<char> const &is_sum, value quantisation) {
 
     if (bucket.size()) {
-        auto h = join_bucket(bucket, quant, pos, domains);
+        auto h = join_bucket(bucket, pos, domains, false, quantisation);
         if (h.rows.size() > 0) {
             if (!is_sum.empty() && is_sum[h.vars.back()]) {
-                automata r = map_reduce_last_var(h, quant, pos, domains, true);
+                automata r = map_reduce_last_var(h, pos, domains, true, quantisation);
                 free_automata(h);
                 if (r.vars.empty()) {
                     const value res = r.rows.empty() ? std::numeric_limits<value>::infinity() : r.rows.begin()->first;
@@ -444,10 +445,10 @@ std::vector<std::vector<automata>> compute_buckets(std::vector<automata> &&autom
     return buckets;
 }
 
-value bucket_elimination(std::vector<std::vector<automata>> &buckets, bool quant,
+value bucket_elimination(std::vector<std::vector<automata>> &buckets,
                          std::vector<size_t> const &order, std::vector<size_t> const &pos,
                          std::vector<size_t> const &domains, size_t ibound,
-                         std::vector<char> const &is_sum) {
+                         std::vector<char> const &is_sum, value quantisation) {
 
     #ifdef CPU_PROFILER
     ProfilerStart(CPU_PROFILER_OUTPUT);
@@ -469,12 +470,12 @@ value bucket_elimination(std::vector<std::vector<automata>> &buckets, bool quant
             fmt::print("There are {} mini-buckets\n", mb.size());
             #endif
             for (auto &bucket : mb) {
-                optimal += process_bucket(bucket, buckets, quant, pos, domains, is_sum);
+                optimal += process_bucket(bucket, buckets, pos, domains, is_sum, quantisation);
             }
         } else if (!is_sum.empty() && is_sum[*it] && buckets[*it].empty()) {
             optimal -= std::log((value) domains[*it]);
         } else {
-            optimal += process_bucket(buckets[*it], buckets, quant, pos, domains, is_sum);
+            optimal += process_bucket(buckets[*it], buckets, pos, domains, is_sum, quantisation);
         }
         #ifndef DEBUG_BUCKETS
         log_progress_increase(1, order.size());
