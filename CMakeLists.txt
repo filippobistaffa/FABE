@@ -31,19 +31,19 @@ set(OPTIMIZATION_COMPILE_FLAGS
 )
 
 set(CXX_SOURCES
-    be.cpp
-    conversion.cpp
-    io.cpp
-    order.cpp
+    src/be.cpp
+    src/conversion.cpp
+    src/io.cpp
+    src/order.cpp
 )
 
 set(C_SOURCES
-    libfa/fa.c
-    libfa/hash.c
-    libfa/ref.c
+    src/libfa/fa.c
+    src/libfa/hash.c
+    src/libfa/ref.c
 )
 
-include_directories(libfa)
+include_directories(src src/libfa)
 
 include(FetchContent)
 FetchContent_Declare(fmt
@@ -54,22 +54,23 @@ FetchContent_MakeAvailable(fmt)
 
 # json library
 set(JSON_HPP_URL "https://raw.githubusercontent.com/nlohmann/json/develop/single_include/nlohmann/json.hpp")
-set(JSON_HPP_PATH "${CMAKE_BINARY_DIR}/json.hpp")
-file(DOWNLOAD ${JSON_HPP_URL} ${JSON_HPP_PATH})
-include_directories(${CMAKE_BINARY_DIR})
+set(JSON_HPP_PATH "${CMAKE_CURRENT_SOURCE_DIR}/src/json.hpp")
+if(NOT EXISTS ${JSON_HPP_PATH})
+    file(DOWNLOAD ${JSON_HPP_URL} ${JSON_HPP_PATH})
+endif()
 
 find_package(OpenMP REQUIRED)
 
 LIST(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}")
 find_package(Gperftools)
 
-add_executable(${NAME} ${C_SOURCES} ${CXX_SOURCES} main.cpp)
+add_executable(${NAME} ${C_SOURCES} ${CXX_SOURCES} src/main.cpp)
 #set_source_files_properties(${CXX_SOURCES} PROPERTIES COMPILE_FLAGS -Wnrvo)
 target_compile_options(${NAME} PRIVATE ${PEDANTIC_COMPILE_FLAGS} ${EXCLUDED_WARNINGS} ${OPTIMIZATION_COMPILE_FLAGS})
 set_target_properties(${NAME} PROPERTIES INTERPROCEDURAL_OPTIMIZATION TRUE)
 target_link_libraries(${NAME} PRIVATE OpenMP::OpenMP_CXX fmt::fmt)
 
-#add_executable(map ${C_SOURCES} ${CXX_SOURCES} map.cpp)
+#add_executable(map ${C_SOURCES} ${CXX_SOURCES} src/map.cpp)
 #target_compile_options(map PRIVATE ${PEDANTIC_COMPILE_FLAGS} ${EXCLUDED_WARNINGS} ${OPTIMIZATION_COMPILE_FLAGS})
 #set_target_properties(map PROPERTIES INTERPROCEDURAL_OPTIMIZATION TRUE)
 #target_link_libraries(map PRIVATE OpenMP::OpenMP_CXX fmt::fmt)
