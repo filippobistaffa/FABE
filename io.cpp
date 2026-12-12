@@ -11,6 +11,7 @@
 #include <cassert>          // assert
 #include <array>            // array
 #include <cstdlib>          // system
+#include <sstream>          // istringstream
 
 // fmt library
 #include <fmt/core.h>
@@ -432,25 +433,50 @@ std::vector<table> read_tables(const char *instance, int type, std::vector<size_
 std::vector<char> read_map_vars(const char *filename, size_t n_vars) {
 
     std::ifstream f(filename);
-    std::vector<char> is_sum(n_vars, 1);
-    size_t n, var;
-    size_t count = 0;
+    if (!f) {
+        fmt::print(stderr, "{}: cannot open MAP variables file\n", filename);
+        exit(EXIT_FAILURE);
+    }
 
-    if (!(f >> n)) {
+    std::vector<char> is_sum(n_vars, 1);
+    size_t n = 0, var;
+    size_t count = 0;
+    bool have_n = false;
+    std::string line;
+
+    while (getline(f, line)) {
+        line = trim(line, " \t\r");
+        if (line.empty() || line[0] == '#') {
+            continue;   // skip blank lines and comments
+        }
+
+        std::istringstream iss(line);
+        while (iss >> var) {
+            if (!have_n) {
+                n = var;
+                have_n = true;
+                continue;
+            }
+            if (var >= n_vars) {
+                fmt::print(stderr, "{}: MAP variable {} out of range [0, {})\n", filename, var, n_vars);
+                exit(EXIT_FAILURE);
+            }
+            is_sum[var] = 0;
+            count++;
+        }
+
+        if (!iss.eof()) {
+            fmt::print(stderr, "{}: invalid token in MAP variables file: '{}'\n", filename, line);
+            exit(EXIT_FAILURE);
+        }
+    }
+
+    if (!have_n) {
         fmt::print(stderr, "{}: invalid MAP variables file (missing number of variables)\n", filename);
         exit(EXIT_FAILURE);
     }
 
-    while (f >> var) {
-        if (var >= n_vars) {
-            fmt::print(stderr, "{}: MAP variable {} out of range [0, {})\n", filename, var, n_vars);
-            exit(EXIT_FAILURE);
-        }
-        is_sum[var] = 0;
-        count++;
-    }
-
-    if (!f.eof() || count != n) {
+    if (count != n) {
         fmt::print(stderr, "{}: invalid MAP variables file (expected {} variables, found {})\n", filename, n, count);
         exit(EXIT_FAILURE);
     }
