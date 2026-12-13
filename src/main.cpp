@@ -37,7 +37,7 @@ size_t total_keys = 0;
 
 static inline void print_usage(const char *bin) {
 
-    fmt::print(stderr, "Usage: {} [-h] [-a bub|brz|hop] [-i bound] [-o wmf|mf|miw|md|random|*.pt] ", bin);
+    fmt::print(stderr, "Usage: {} [-h] [-a bub|brz|hop] [-i bound] [-o wmf|mf|miw|md|random|*.pt|*.vo] ", bin);
     fmt::print(stderr, "[-t unique|random] [-s seed] [-O order] [-P pseudotree] [-J json] [-m mapvars] [-q quantisation] [-r] -f instance\n");
 }
 
@@ -68,11 +68,12 @@ int main(int argc, char *argv[]) {
     int ord_heur = O_WEIGHTED_MIN_FILL;
     int tie_heur = T_UNIQUENESS;
     char *instance = nullptr;
-    char *pseudotree = nullptr;
-    char *order_file = nullptr;
-    char *pt_file = nullptr;
-    char *map_file = nullptr;
-    char *json_file = nullptr;
+    char *pt_in = nullptr;
+    char *vo_in = nullptr;
+    char *vo_out = nullptr;
+    char *pt_out = nullptr;
+    char *map_in = nullptr;
+    char *json_out = nullptr;
     size_t seed = time(nullptr);
     bool print_red = false;
     value quantisation = 0;
@@ -117,7 +118,11 @@ int main(int argc, char *argv[]) {
                 } else if (strcmp(optarg, "random") == 0) {
                     ord_heur = O_RANDOM;
                 } else if (std::filesystem::exists(optarg)) {
-                    pseudotree = optarg;
+                    if (std::filesystem::path(optarg).extension() == ".vo") {
+                        vo_in = optarg;
+                    } else {
+                        pt_in = optarg;
+                    }
                 } else {
                     fmt::print(stderr, "{}: file not found -- '{}'\n", argv[0], optarg);
                     print_usage(argv[0]);
@@ -142,17 +147,17 @@ int main(int argc, char *argv[]) {
                 print_red = true;
                 continue;
             case 'O':
-                order_file = optarg;
+                vo_out = optarg;
                 continue;
             case 'P':
-                pt_file = optarg;
+                pt_out = optarg;
                 continue;
             case 'J':
-                json_file = optarg;
+                json_out = optarg;
                 continue;
             case 'm':
                 if (std::filesystem::exists(optarg)) {
-                    map_file = optarg;
+                    map_in = optarg;
                 } else {
                     fmt::print(stderr, "{}: file not found -- '{}'\n", argv[0], optarg);
                     print_usage(argv[0]);
@@ -228,12 +233,12 @@ int main(int argc, char *argv[]) {
     auto [ domains, adj ] = read_domains_adj(instance, inst_type);
     std::vector<char> is_sum;
 
-    if (map_file) {
+    if (map_in) {
         if (ibound) {
             fmt::print(stderr, "{}: -i is not supported together with -M\n", argv[0]);
             return EXIT_FAILURE;
         }
-        is_sum = read_map_vars(map_file, domains.size());
+        is_sum = read_map_vars(map_in, domains.size());
         log_fmt("SUM variables", fmt::format("{}/{}", std::count(is_sum.begin(), is_sum.end(), 1), domains.size()));
     }
     //print_adj(adj);
@@ -245,13 +250,16 @@ int main(int argc, char *argv[]) {
     std::vector<size_t> order;
     auto start_t = std::chrono::high_resolution_clock::now();
 
-    if (pseudotree) {
-        log_fmt("Variable order heuristic", pseudotree);
-        order = read_pseudotree_order(pseudotree, domains);
+    if (pt_in) {
+        log_fmt("Variable order heuristic", pt_in);
+        order = read_pseudotree(pt_in, domains);
         /*if (!is_sum.empty() && !valid_mmap_order(order, domains, is_sum)) {
-            fmt::print(stderr, "{}: the order in '{}' eliminates a MAP variable before a SUM variable\n", argv[0], pseudotree);
+            fmt::print(stderr, "{}: the order in '{}' eliminates a MAP variable before a SUM variable\n", argv[0], pt_in);
             return EXIT_FAILURE;
         }*/
+    } else if (vo_in) {
+        log_fmt("Variable order heuristic", vo_in);
+        order = read_order(vo_in, domains);
     } else {
         srand(seed);
         if (ord_heur == O_RANDOM) {
@@ -283,14 +291,14 @@ int main(int argc, char *argv[]) {
     const auto iw = induced_width(adj, order);
     log_fmt("Induced width", iw);
 
-    if (order_file || pt_file) {
-        if (order_file) {
-            export_order(order, domains, order_file);
-            log_fmt("Order file", order_file);
+    if (vo_out || pt_out) {
+        if (vo_out) {
+            export_order(order, domains, vo_out);
+            log_fmt("Order file", vo_out);
         }
-        if (pt_file) {
-            export_pseudotree(order, adj, domains, pt_file);
-            log_fmt("Pseudo tree file", pt_file);
+        if (pt_out) {
+            export_pseudotree(order, adj, domains, pt_out);
+            log_fmt("Pseudo tree file", pt_out);
         }
         log_line();
         return EXIT_SUCCESS;
@@ -353,7 +361,7 @@ int main(int argc, char *argv[]) {
 
     // export json if necessary
     #define JSON_FIELD(VAR) {#VAR, VAR}
-    if (json_file) {
+    if (json_out) {
         nlohmann::json json;
         json["input"] = {
             JSON_FIELD(instance),
@@ -361,12 +369,12 @@ int main(int argc, char *argv[]) {
             JSON_FIELD(ibound),
             JSON_FIELD(quantisation),
             { "induced_width", iw },
-            { "order", pseudotree ? pseudotree : ord_heur_names[ord_heur] },
+            { "order", pt_in ? pt_in : (vo_in ? vo_in : ord_heur_names[ord_heur]) },
             { "redundancy", 1 - (actual_rows / total_rows) }
         };
-        if (map_file) {
+        if (map_in) {
             json["input"]["sum_variables"] = std::count(is_sum.begin(), is_sum.end(), 1);
-            json["input"]["marginal"] = map_file;
+            json["input"]["marginal"] = map_in;
         }
         json["output"] = {
             { "order_runtime", order_runtime.count() },
@@ -375,7 +383,7 @@ int main(int argc, char *argv[]) {
             JSON_FIELD(total_states),
             JSON_FIELD(total_keys),
         };
-        std::ofstream of(json_file);
+        std::ofstream of(json_out);
         of << json.dump(2);
         of.close();
     }

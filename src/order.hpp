@@ -36,7 +36,9 @@ std::vector<size_t> greedy_order(std::vector<std::vector<weight>> const &adj, in
 
 size_t induced_width(std::vector<std::vector<weight>> const &adj, std::vector<size_t> const &order);
 
-std::vector<size_t> read_pseudotree_order(const char *filename, std::vector<size_t> const &domains);
+std::vector<size_t> read_order(const char *filename, std::vector<size_t> const &domains);
+
+std::vector<size_t> read_pseudotree(const char *filename, std::vector<size_t> const &domains);
 
 void export_order(std::vector<size_t> const &order, std::vector<size_t> const &domains, const char *output);
 

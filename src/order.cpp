@@ -1,6 +1,7 @@
 #include "order.hpp"
 
 #include <cmath>          // fabs
+#include <cstdlib>        // exit
 #include <iomanip>        // ostringstream
 #include <numeric>        // accumulate
 #include <algorithm>      // count_if
@@ -210,7 +211,7 @@ static inline void parse(std::string str, std::vector<size_t> &order) {
     order.push_back(var);
 }
 
-std::vector<size_t> read_pseudotree_order(const char *filename, std::vector<size_t> const &domains) {
+std::vector<size_t> read_pseudotree(const char *filename, std::vector<size_t> const &domains) {
 
     std::vector<size_t> vars;
     std::vector<size_t> ev(domains.size());
@@ -243,6 +244,79 @@ std::vector<size_t> read_pseudotree_order(const char *filename, std::vector<size
         order[i] += offset[order[i]];
     }
 
+    order.insert(order.begin(), vars.begin(), vars.end());
+
+    return order;
+}
+
+std::vector<size_t> read_order(const char *filename, std::vector<size_t> const &domains) {
+
+    // evidence variables (domain 1) are not in the file: compute the offset to map
+    // re-indexed variables back to their original index (same logic as read_pseudotree_order)
+    std::vector<size_t> vars;
+    std::vector<size_t> ev(domains.size());
+
+    for (size_t i = 0; i < domains.size(); ++i) {
+        if (domains[i] == 1) {
+            vars.push_back(i);
+            ev[i] = 1;
+        }
+    }
+
+    std::vector<size_t> offset(ev.size());
+    partial_sum(ev.begin(), ev.end(), offset.begin());
+
+    for (int i = offset.size(); i --> 0; ) {
+        if (ev[i]) {
+            offset.erase(offset.begin() + i);
+        }
+    }
+
+    std::ifstream f(filename);
+    if (!f) {
+        fmt::print(stderr, "cannot open order file -- '{}'\n", filename);
+        exit(EXIT_FAILURE);
+    }
+
+    // skip comment (#) and empty lines, then read the number of variables
+    std::string line;
+    size_t n = 0;
+    bool header = false;
+
+    while (getline(f, line)) {
+        if (line.empty() || line[0] == '#') {
+            continue;
+        }
+        n = std::stoul(line);
+        header = true;
+        break;
+    }
+
+    if (!header || n != offset.size()) {
+        fmt::print(stderr, "order file '{}': expected {} variables, found {}\n", filename, offset.size(), n);
+        exit(EXIT_FAILURE);
+    }
+
+    std::vector<size_t> order;
+    std::vector<char> seen(offset.size(), 0);
+    size_t var;
+
+    while (f >> var) {
+        if (var >= offset.size() || seen[var]) {
+            fmt::print(stderr, "order file '{}': invalid or repeated variable {}\n", filename, var);
+            exit(EXIT_FAILURE);
+        }
+        seen[var] = 1;
+        order.push_back(var + offset[var]);
+    }
+    f.close();
+
+    if (order.size() != n) {
+        fmt::print(stderr, "order file '{}': expected {} variables, read {}\n", filename, n, order.size());
+        exit(EXIT_FAILURE);
+    }
+
+    // same layout as read_pseudotree_order: evidence variables first
     order.insert(order.begin(), vars.begin(), vars.end());
 
     return order;
