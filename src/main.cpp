@@ -235,11 +235,13 @@ int main(int argc, char *argv[]) {
 
     if (map_in) {
         if (ibound) {
-            fmt::print(stderr, "{}: -i is not supported together with -M\n", argv[0]);
+            fmt::print(stderr, "{}: -i is not supported together with -m\n", argv[0]);
             return EXIT_FAILURE;
         }
         is_sum = read_map_vars(map_in, domains.size());
         log_fmt("SUM variables", fmt::format("{}/{}", std::count(is_sum.begin(), is_sum.end(), 1), domains.size()));
+    } else {
+        log_fmt("Variables", domains.size());
     }
     //print_adj(adj);
     //fmt::print("\n");
