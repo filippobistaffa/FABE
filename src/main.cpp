@@ -201,7 +201,7 @@ int main(int argc, char *argv[]) {
         inst_type = WCSP;
         quantisation = 0;
     } else {
-        log_fmt("Instance type", "UAI");
+        log_fmt("Instance type", fmt::format("UAI ({})", map_in ? "MMAP" : "MAP"));
         //log_fmt("Bucket elimination algorithm", "MIN-SUM with -log()");
         inst_type = MPE;
     }
@@ -239,6 +239,7 @@ int main(int argc, char *argv[]) {
             return EXIT_FAILURE;
         }
         is_sum = read_map_vars(map_in, domains.size());
+        log_fmt("MAP file", map_in);
         log_fmt("SUM variables", fmt::format("{}/{}", std::count(is_sum.begin(), is_sum.end(), 1), domains.size()));
     } else {
         log_fmt("Variables", domains.size());
