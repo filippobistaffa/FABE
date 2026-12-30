@@ -24,8 +24,6 @@ tail -n +2 $folder/$task-iscas89.csv >> $folder/$task.csv
 tail -n +2 $folder/$task-mastermind.csv >> $folder/$task.csv
 cat $folder/$task-spot5.tex $folder/$task-iscas89.tex $folder/$task-mastermind.tex > $folder/$task.tex
 
-exit
-
 # (M)MAP
 task=mmap
 
