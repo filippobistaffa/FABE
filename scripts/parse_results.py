@@ -386,7 +386,7 @@ def to_latex(rows, hours, group_size):
         if is_runtime(name) and best is not None and to_number(value) == best:
             return rf"\fastest {value}"
         if is_memory(name) and lowest is not None and to_number(value) == lowest:
-            return rf"\smallest{{{value}}}"
+            return rf"\smallest {value}"
         if name == "instance":
             return rf"\texttt{{{latex_escape(value)}}}"
         if name == "hardness":
