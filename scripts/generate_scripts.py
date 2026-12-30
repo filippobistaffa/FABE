@@ -39,7 +39,6 @@ def _write_slurm_array(path, job_name, log_dir, prefix, params, command, memory)
         "T=$SLURM_ARRAY_TASK_ID",
         f'exec > "{log_dir}/{prefix}-${{N[$T]}}.out" 2> "{log_dir}/{prefix}-${{N[$T]}}.err"',
         "",
-        "free -h | awk '/^Mem:/ {print $7}'",
         command,
         "",
     ]
