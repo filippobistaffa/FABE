@@ -102,6 +102,21 @@ function wait_for_room {
     done
 }
 
+function wait_empty_queue {
+    local current
+    while true; do
+        if current=$(count_jobs); then
+            if (( current == 0 )); then
+                return
+            fi
+            echo "All scripts processed. $current jobs still in queue..."
+        else
+            error "Cannot read the queue. Retrying..."
+        fi
+        sleep "$INTERVAL"
+    done
+}
+
 total=$#
 i=0
 failed=()
@@ -130,7 +145,8 @@ for script in "$@"; do
     fi
 done
 
-wait_for_room "$MAX_JOBS"
+wait_empty_queue
+echo "[$(timestamp)] Queue empty"
 
 if (( ${#failed[@]} > 0 )); then
     error "Not submitted: ${failed[*]}"
